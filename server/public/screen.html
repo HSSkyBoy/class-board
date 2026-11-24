@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>班级看板</title>
+<link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+<div id="board" class="board">
+  <header class="bhead">
+    <div class="title"><span id="cls">班级看板</span><span id="conn" class="conn"></span></div>
+    <div class="when"><span id="date"></span><span id="clock"></span></div>
+  </header>
+  <div class="cols">
+    <section class="panel">
+      <h3>🧹 今日值日 <small id="dutyTag"></small></h3>
+      <div id="duty" class="duty"></div>
+    </section>
+    <section class="panel">
+      <h3>📌 班级通知</h3>
+      <div id="notices" class="notices"></div>
+    </section>
+    <section class="panel">
+      <h3>📅 今日课表</h3>
+      <ol id="sched" class="sched"></ol>
+    </section>
+  </div>
+</div>
+
+<div id="shout" class="shout" hidden>
+  <div class="shout-card">
+    <div class="mega">📢</div>
+    <div class="label">紧 急 喊 话</div>
+    <div id="shoutText" class="stext"></div>
+    <div class="cd"><b id="shoutLeft"></b> 秒后自动关闭</div>
+    <button id="shoutClose" class="close">关闭</button>
+  </div>
+</div>
+
+<div id="soundHint" class="sound-hint" hidden>🔔 点击页面任意处，启用喊话提示音</div>
+
+<script src="/shared.js"></script>
+<script src="/screen.js"></script>
+</body>
+</html>

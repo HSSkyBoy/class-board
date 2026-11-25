@@ -2,3 +2,6 @@ node_modules/
 server/data/
 client/config.json
 client/dist/
+*.7z
+*.zip
+*.rar

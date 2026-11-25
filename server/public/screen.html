@@ -10,22 +10,35 @@
 <div id="board" class="board">
   <header class="bhead">
     <div class="title"><span id="cls">班级看板</span><span id="conn" class="conn"></span></div>
-    <div class="when"><span id="date"></span><span id="clock"></span></div>
+    <div class="when">
+      <span id="date"></span>
+      <span id="clock" class="clock"></span>
+      <button id="collapse" class="icon-btn" title="收起" aria-label="收起">
+        <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+    </div>
   </header>
   <div class="cols">
     <section class="panel">
-      <h3>🧹 今日值日 <small id="dutyTag"></small></h3>
+      <h3><i class="dot dot-green"></i>今日值日 <small id="dutyTag"></small></h3>
       <div id="duty" class="duty"></div>
     </section>
     <section class="panel">
-      <h3>📌 班级通知</h3>
+      <h3><i class="dot dot-amber"></i>班级通知 <small id="noticeCount"></small></h3>
       <div id="notices" class="notices"></div>
     </section>
     <section class="panel">
-      <h3>📅 今日课表</h3>
+      <h3><i class="dot dot-blue"></i>今日课表</h3>
       <ol id="sched" class="sched"></ol>
     </section>
   </div>
+</div>
+
+<div id="mini" class="mini" hidden title="点击展开">
+  <span id="miniCls" class="mini-cls"></span>
+  <span id="miniClock" class="mini-clock"></span>
+  <span id="miniInfo" class="mini-info"></span>
+  <span class="icon-btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
 </div>
 
 <div id="shout" class="shout" hidden>

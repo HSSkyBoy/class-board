@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const wallpaper = require('./wallpaper');
+const desktop = require('./desktop');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -47,9 +47,25 @@ function keepLoading(win, url) {
   win.loadURL(url);
 }
 
-// ---------- card position (DIP, content area) ----------
+// ---------- card position (DIP, content area) and collapsed state ----------
 
-const boundsFile = () => path.join(app.getPath('userData'), 'board-bounds.json');
+const prefsFile = () => path.join(app.getPath('userData'), 'board.json');
+let prefs = null; // { bounds, collapsed }
+
+function loadPrefs() {
+  try {
+    prefs = JSON.parse(fs.readFileSync(prefsFile(), 'utf8'));
+  } catch {
+    prefs = {};
+  }
+  prefs.bounds = validBounds(prefs.bounds) ? prefs.bounds : defaultBounds();
+  prefs.collapsed = !!prefs.collapsed;
+}
+
+function savePrefs() {
+  fs.mkdirSync(path.dirname(prefsFile()), { recursive: true });
+  fs.writeFileSync(prefsFile(), JSON.stringify(prefs));
+}
 
 function defaultBounds() {
   const wa = screen.getPrimaryDisplay().workArea;
@@ -59,52 +75,61 @@ function defaultBounds() {
   return { x: wa.x + wa.width - width - Math.round(wa.width * 0.03), y: wa.y + Math.round(wa.height * 0.1), width, height };
 }
 
-function loadBounds() {
-  try {
-    const b = JSON.parse(fs.readFileSync(boundsFile(), 'utf8'));
-    const cx = b.x + b.width / 2;
-    const cy = b.y + b.height / 2;
-    const visible = screen
-      .getAllDisplays()
-      .some(({ bounds: d }) => cx >= d.x && cx < d.x + d.width && cy >= d.y && cy < d.y + d.height);
-    if (visible && b.width >= 300 && b.height >= 200) return b;
-  } catch {}
-  return defaultBounds();
+function validBounds(b) {
+  if (!b || !(b.width >= 300 && b.height >= 200)) return false;
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  return screen
+    .getAllDisplays()
+    .some(({ bounds: d }) => cx >= d.x && cx < d.x + d.width && cy >= d.y && cy < d.y + d.height);
 }
 
-function saveBounds(b) {
-  fs.mkdirSync(path.dirname(boundsFile()), { recursive: true });
-  fs.writeFileSync(boundsFile(), JSON.stringify(b));
+// Collapsed, the card shrinks to a bar anchored at its top-right corner.
+const MINI_WIDTH = 560;
+const MINI_HEIGHT = 92;
+
+function currentBounds() {
+  const b = prefs.bounds;
+  if (!prefs.collapsed || adjusting) return b;
+  const width = Math.min(MINI_WIDTH, b.width);
+  return { x: b.x + b.width - width, y: b.y, width, height: MINI_HEIGHT };
 }
 
 // ---------- board card ----------
 
 function placeBoard() {
   if (!boardWin || adjusting) return;
-  const bounds = loadBounds();
-  if (!wallpaper.attach(boardWin, screen.dipToScreenRect(null, bounds))) {
-    // Couldn't get onto the desktop layer: stay at the bottom of the z-order instead.
-    boardWin.setContentBounds(bounds);
-    wallpaper.sendToBottom(boardWin);
-  }
+  boardWin.setContentBounds(currentBounds());
+  desktop.pin(boardWin);
 }
+
+ipcMain.handle('board-collapsed-get', () => prefs.collapsed && !adjusting);
+ipcMain.on('board-collapsed-set', (_e, collapsed) => {
+  if (adjusting) return;
+  prefs.collapsed = collapsed;
+  savePrefs();
+  placeBoard();
+});
 
 function createBoard() {
   const adjust = adjusting;
   const win = new BrowserWindow({
     show: false,
     frame: adjust,
+    // Normal card: transparent window so the card can have rounded corners and a shadow.
+    transparent: !adjust,
+    hasShadow: false,
     title: '班级看板 · 调整位置和大小',
     skipTaskbar: !adjust,
-    focusable: adjust,
+    focusable: adjust, // clickable either way, but never steals focus from the PPT
     resizable: adjust,
     minimizable: false,
     maximizable: false,
-    backgroundColor: '#f3faf6',
+    backgroundColor: adjust ? '#f3faf6' : '#00000000',
     webPreferences,
   });
   boardWin = win;
-  win.setContentBounds(loadBounds());
+  win.setContentBounds(currentBounds());
   win.on('page-title-updated', (e) => e.preventDefault());
 
   win.once('ready-to-show', () => {
@@ -117,7 +142,12 @@ function createBoard() {
     }
   });
 
-  if (adjust) win.on('close', () => saveBounds(win.getContentBounds()));
+  if (adjust) {
+    win.on('close', () => {
+      prefs.bounds = win.getContentBounds();
+      savePrefs();
+    });
+  }
 
   win.on('closed', () => {
     if (win !== boardWin) return; // replaced on purpose
@@ -224,7 +254,8 @@ function refreshTray() {
         label: '恢复默认位置',
         enabled: !adjusting,
         click: () => {
-          saveBounds(defaultBounds());
+          prefs.bounds = defaultBounds();
+          savePrefs();
           placeBoard();
         },
       },
@@ -254,6 +285,7 @@ function refreshTray() {
 app.whenReady().then(() => {
   config = loadConfig();
   if (!config) return;
+  loadPrefs();
   createBoard();
   createShout();
   tray = new Tray(trayIcon());
@@ -263,9 +295,9 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', placeBoard);
   screen.on('display-added', placeBoard);
   screen.on('display-removed', placeBoard);
-  // Re-embed if Explorer restarted but our window survived.
+  // Re-pin if Explorer restarted but our window survived.
   setInterval(() => {
-    if (boardWin && !adjusting && !wallpaper.isAttached(boardWin)) placeBoard();
+    if (boardWin && !adjusting && !desktop.isPinned(boardWin)) placeBoard();
   }, 10_000);
 });
 

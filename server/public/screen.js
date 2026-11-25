@@ -9,6 +9,12 @@ let state = null;
 
 document.body.classList.add(`mode-${MODE}`);
 if (MODE === 'shout') $('board').hidden = true;
+if (params.has('adjust')) {
+  const hint = document.createElement('div');
+  hint.className = 'adjust-hint';
+  hint.textContent = '拖动标题栏移动、拖边缘调整大小；调整好后关闭此窗口即可保存';
+  document.body.append(hint);
+}
 
 // ---------- board ----------
 

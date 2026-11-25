@@ -30,8 +30,9 @@ let boardWin = null;
 let shoutWin = null;
 let tray = null;
 let quitting = false;
+let adjusting = false; // board is a normal framed window the user can move/resize
 
-const pageUrl = (mode) => `${config.serverUrl}/screen?mode=${mode}&key=${encodeURIComponent(config.key)}`;
+const pageUrl = (mode, extra = '') => `${config.serverUrl}/screen?mode=${mode}&key=${encodeURIComponent(config.key)}${extra}`;
 
 const webPreferences = {
   preload: path.join(__dirname, 'preload.js'),
@@ -46,43 +47,110 @@ function keepLoading(win, url) {
   win.loadURL(url);
 }
 
-function physicalRect(display) {
-  const { x, y, width, height } = display.bounds;
-  const s = display.scaleFactor;
-  return { x: Math.round(x * s), y: Math.round(y * s), width: Math.round(width * s), height: Math.round(height * s) };
+// ---------- card position (DIP, content area) ----------
+
+const boundsFile = () => path.join(app.getPath('userData'), 'board-bounds.json');
+
+function defaultBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const width = Math.round(wa.width * 0.6);
+  const height = Math.round(wa.height * 0.62);
+  // Right side, where desktop icons usually aren't.
+  return { x: wa.x + wa.width - width - Math.round(wa.width * 0.03), y: wa.y + Math.round(wa.height * 0.1), width, height };
 }
 
+function loadBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(boundsFile(), 'utf8'));
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const visible = screen
+      .getAllDisplays()
+      .some(({ bounds: d }) => cx >= d.x && cx < d.x + d.width && cy >= d.y && cy < d.y + d.height);
+    if (visible && b.width >= 300 && b.height >= 200) return b;
+  } catch {}
+  return defaultBounds();
+}
+
+function saveBounds(b) {
+  fs.mkdirSync(path.dirname(boundsFile()), { recursive: true });
+  fs.writeFileSync(boundsFile(), JSON.stringify(b));
+}
+
+// ---------- board card ----------
+
 function placeBoard() {
-  if (!boardWin) return;
-  const display = screen.getPrimaryDisplay();
-  if (!wallpaper.attach(boardWin, physicalRect(display))) {
-    // Couldn't get behind the icons: cover the desktop and stay at the bottom instead.
-    boardWin.setBounds(display.bounds);
+  if (!boardWin || adjusting) return;
+  const bounds = loadBounds();
+  if (!wallpaper.attach(boardWin, screen.dipToScreenRect(null, bounds))) {
+    // Couldn't get onto the desktop layer: stay at the bottom of the z-order instead.
+    boardWin.setContentBounds(bounds);
     wallpaper.sendToBottom(boardWin);
   }
 }
 
 function createBoard() {
-  boardWin = new BrowserWindow({
+  const adjust = adjusting;
+  const win = new BrowserWindow({
     show: false,
-    frame: false,
-    skipTaskbar: true,
-    focusable: false,
-    resizable: false,
-    backgroundColor: '#e8f1ec',
+    frame: adjust,
+    title: '班级看板 · 调整位置和大小',
+    skipTaskbar: !adjust,
+    focusable: adjust,
+    resizable: adjust,
+    minimizable: false,
+    maximizable: false,
+    backgroundColor: '#f3faf6',
     webPreferences,
   });
-  boardWin.once('ready-to-show', () => {
-    boardWin.showInactive();
-    placeBoard();
+  boardWin = win;
+  win.setContentBounds(loadBounds());
+  win.on('page-title-updated', (e) => e.preventDefault());
+
+  win.once('ready-to-show', () => {
+    if (adjust) {
+      win.show();
+      win.focus();
+    } else {
+      win.showInactive();
+      placeBoard();
+    }
   });
-  // If Explorer restarts, our parent window disappears and takes us with it.
-  boardWin.on('closed', () => {
+
+  if (adjust) win.on('close', () => saveBounds(win.getContentBounds()));
+
+  win.on('closed', () => {
+    if (win !== boardWin) return; // replaced on purpose
     boardWin = null;
-    if (!quitting) setTimeout(createBoard, 3000);
+    if (quitting) return;
+    if (adjust) {
+      // Closing the adjust window = done; go back onto the desktop.
+      adjusting = false;
+      refreshTray();
+      createBoard();
+    } else {
+      // Explorer restarted and took our parent window (and us) with it.
+      setTimeout(createBoard, 3000);
+    }
   });
-  keepLoading(boardWin, pageUrl('board'));
+
+  keepLoading(win, pageUrl('board', adjust ? '&adjust=1' : ''));
 }
+
+function toggleAdjust() {
+  if (adjusting) {
+    boardWin?.close(); // saves bounds and re-embeds via the 'closed' handler
+    return;
+  }
+  adjusting = true;
+  refreshTray();
+  const old = boardWin;
+  boardWin = null;
+  old?.destroy();
+  createBoard();
+}
+
+// ---------- shout overlay ----------
 
 function createShout() {
   shoutWin = new BrowserWindow({
@@ -118,6 +186,8 @@ ipcMain.on('shout-visible', (_e, visible) => {
   }
 });
 
+// ---------- tray ----------
+
 function trayIcon() {
   // 16x16 green rounded square, drawn in code so no icon file is needed.
   const size = 16;
@@ -143,36 +213,42 @@ function loginItemArgs() {
   return app.isPackaged ? {} : { path: process.execPath, args: [app.getAppPath()] };
 }
 
-function buildTray() {
-  tray = new Tray(trayIcon());
-  tray.setToolTip('班级看板');
-  const refresh = () =>
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: `服务器：${config.serverUrl}`, enabled: false },
-        { type: 'separator' },
-        {
-          label: '重新加载',
-          click: () => {
-            boardWin?.reload();
-            shoutWin?.reload();
-            placeBoard();
-          },
+function refreshTray() {
+  if (!tray) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `服务器：${config.serverUrl}`, enabled: false },
+      { type: 'separator' },
+      { label: adjusting ? '✔ 完成调整' : '调整位置和大小', click: toggleAdjust },
+      {
+        label: '恢复默认位置',
+        enabled: !adjusting,
+        click: () => {
+          saveBounds(defaultBounds());
+          placeBoard();
         },
-        {
-          label: '开机自动启动',
-          type: 'checkbox',
-          checked: app.getLoginItemSettings(loginItemArgs()).openAtLogin,
-          click: (item) => {
-            app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItemArgs() });
-            refresh();
-          },
+      },
+      {
+        label: '重新加载',
+        click: () => {
+          boardWin?.reload();
+          shoutWin?.reload();
+          placeBoard();
         },
-        { type: 'separator' },
-        { label: '退出班级看板', click: () => app.quit() },
-      ]),
-    );
-  refresh();
+      },
+      {
+        label: '开机自动启动',
+        type: 'checkbox',
+        checked: app.getLoginItemSettings(loginItemArgs()).openAtLogin,
+        click: (item) => {
+          app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItemArgs() });
+          refreshTray();
+        },
+      },
+      { type: 'separator' },
+      { label: '退出班级看板', click: () => app.quit() },
+    ]),
+  );
 }
 
 app.whenReady().then(() => {
@@ -180,13 +256,16 @@ app.whenReady().then(() => {
   if (!config) return;
   createBoard();
   createShout();
-  buildTray();
+  tray = new Tray(trayIcon());
+  tray.setToolTip('班级看板');
+  tray.on('double-click', toggleAdjust);
+  refreshTray();
   screen.on('display-metrics-changed', placeBoard);
   screen.on('display-added', placeBoard);
   screen.on('display-removed', placeBoard);
   // Re-embed if Explorer restarted but our window survived.
   setInterval(() => {
-    if (boardWin && !wallpaper.isAttached(boardWin)) placeBoard();
+    if (boardWin && !adjusting && !wallpaper.isAttached(boardWin)) placeBoard();
   }, 10_000);
 });
 

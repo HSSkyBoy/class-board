@@ -182,6 +182,13 @@ if (MODE !== 'board' && !host) {
 function setConn(ok) {
   $('conn').className = `conn ${ok ? 'ok' : 'bad'}`;
   $('conn').textContent = ok ? '' : '连接中断，正在重连…';
+  if (ok) return;
+  fetch(`/api/screen-check?key=${encodeURIComponent(KEY)}`).then(
+    (r) => {
+      if (r.status === 401) $('conn').textContent = '大屏密钥错误，请核对 config.json 里的 key';
+    },
+    () => ($('conn').textContent = '连不上服务器，正在重连…'),
+  );
 }
 
 if (!KEY) {

@@ -246,6 +246,12 @@ async function api(req, res, url) {
     return openStream(req, res, 'teacher');
   }
 
+  // Lets the screen tell "wrong key" apart from "server unreachable".
+  if (m === 'GET' && p === '/api/screen-check') {
+    if (!safeEqual(url.searchParams.get('key') ?? '', db.screenKey)) throw new HttpError(401, '大屏密钥错误');
+    return sendJson(res, 200, { ok: true });
+  }
+
   const session = getSession(req);
   if (!session) throw new HttpError(401, '请先登录');
 

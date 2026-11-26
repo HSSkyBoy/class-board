@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "pack": "electron-packager . ClassBoard --platform=win32 --arch=x64 --out=dist --overwrite --asar.unpack=**/*.node --ignore=^/dist --ignore=^/config\\.json$ --ignore=\\.7z$ --ignore=\\.zip$ --ignore=\\.rar$ --app-version=0.1.0 --win32metadata.ProductName=班级看板 --win32metadata.FileDescription=班级看板"
+    "pack": "electron-packager . ClassBoard --platform=win32 --arch=x64 --out=dist --overwrite --asar.unpack=**/*.node --ignore=^/dist --ignore=^/scripts --ignore=^/config\\.json$ --ignore=\\.7z$ --ignore=\\.zip$ --ignore=\\.rar$ --app-version=0.1.0 --win32metadata.ProductName=班级看板 --win32metadata.FileDescription=班级看板 && node scripts/prune-locales.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

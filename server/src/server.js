@@ -298,15 +298,20 @@ async function api(req, res, url) {
 
   if (m === 'PUT' && p === '/api/schedule') {
     const body = await readJson(req);
-    const periods = (Array.isArray(body.periods) ? body.periods : []).slice(0, 20).map((x) => ({
-      name: str(x?.name, 20),
-      start: isTime(x?.start) ? x.start : '',
-      end: isTime(x?.end) ? x.end : '',
-    }));
-    const days = Array.from({ length: 7 }, (_, d) =>
-      periods.map((_, i) => str(Array.isArray(body.days?.[d]) ? body.days[d][i] : '', 20)),
+    // Reject other shapes (e.g. a page loaded before an upgrade) instead of saving blanks over the timetable.
+    const isDay = (day) => Array.isArray(day) && day.every((x) => x && typeof x === 'object');
+    if (!Array.isArray(body.days) || body.days.length !== 7 || !body.days.every(isDay)) {
+      throw new HttpError(400, 'err.json');
+    }
+    const days = body.days.map((day) =>
+      day.slice(0, 20).map((x) => ({
+        name: str(x.name, 20),
+        start: isTime(x.start) ? x.start : '',
+        end: isTime(x.end) ? x.end : '',
+        subject: str(x.subject, 20),
+      })),
     );
-    db.schedule = { periods, days };
+    db.schedule = { days };
     return changed(res);
   }
 

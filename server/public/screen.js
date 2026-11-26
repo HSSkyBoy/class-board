@@ -140,10 +140,8 @@ const toMin = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN)
 function todayPeriods() {
   const now = new Date(clock.now());
   const mins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-  const subjects = state.schedule.days[weekday(now)] || [];
   let nextMarked = false;
-  return state.schedule.periods
-    .map((p, i) => ({ ...p, subject: subjects[i] || '' }))
+  return (state.schedule.days[weekday(now)] || [])
     .filter((p) => p.subject)
     .map((p) => {
       const s = toMin(p.start);

@@ -16,6 +16,14 @@ const DEFAULT_PERIODS = [
   { name: '第7节', start: '15:50', end: '16:35' },
 ];
 
+// Each day owns its periods, so editing one day never touches another.
+const defaultDay = () => DEFAULT_PERIODS.map((p) => ({ ...p, subject: p.name === '午休' ? '午休' : '' }));
+
+// Older data shared one period list across the week: { periods, days: [[subject]] }.
+function migrateSchedule({ periods, days }) {
+  return { days: days.map((subjects) => periods.map((p, i) => ({ ...p, subject: subjects[i] || '' }))) };
+}
+
 function defaults() {
   return {
     className: '我的班级',
@@ -29,10 +37,7 @@ function defaults() {
       tables: { common: emptyWeek(), odd: emptyWeek(), even: emptyWeek() },
     },
     notices: [], // { id, text, createdAt, expireAt|null }
-    schedule: {
-      periods: DEFAULT_PERIODS,
-      days: Array.from({ length: 7 }, () => DEFAULT_PERIODS.map((p) => (p.name === '午休' ? '午休' : ''))),
-    },
+    schedule: { days: Array.from({ length: 7 }, defaultDay) }, // days[d] = [{ name, start, end, subject }]
     shout: { active: null, scheduled: [] },
   };
 }
@@ -47,7 +52,9 @@ export class Store {
   #load() {
     const base = defaults();
     try {
-      return { ...base, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
+      const data = { ...base, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
+      if (data.schedule.periods) data.schedule = migrateSchedule(data.schedule);
+      return data;
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
       return base;

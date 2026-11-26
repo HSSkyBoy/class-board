@@ -80,7 +80,7 @@ const I18N = {
     'notice.until': '{time} 自动下屏',
 
     'sched.title': '课表',
-    'sched.hint': '节次与时间各天通用；科目留空的节次不在大屏显示',
+    'sched.hint': '每天的节次与时间互相独立；科目留空的节次不在大屏显示',
     'sched.name': '节次',
     'sched.subjectPh': '{day}的科目',
     'sched.add': '添加节次',
@@ -225,7 +225,7 @@ const I18N = {
     'notice.until': 'until {time}',
 
     'sched.title': 'Timetable',
-    'sched.hint': 'Periods and times apply to every day; periods without a subject are hidden on the screen',
+    'sched.hint': 'Each day has its own periods and times; periods without a subject are hidden on the screen',
     'sched.name': 'Period',
     'sched.subjectPh': 'Subject on {day}',
     'sched.add': 'Add period',

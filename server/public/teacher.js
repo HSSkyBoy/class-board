@@ -445,12 +445,11 @@ function loadSchedule() {
 
 function renderSchedule() {
   if (!sched.draft) return;
-  const { periods, days } = sched.draft;
   dayTabs($('schedDays'), sched.day, (i) => {
     sched.day = i;
     renderSchedule();
   });
-  $('schedRows').innerHTML = periods
+  $('schedRows').innerHTML = sched.draft.days[sched.day]
     .map(
       (p, i) => `<div class="prow" data-i="${i}">
         <input data-f="name" value="${esc(p.name)}" placeholder="${esc(t('sched.name'))}">
@@ -458,7 +457,7 @@ function renderSchedule() {
         <span>–</span>
         <input data-f="end" type="time" value="${esc(p.end)}">
         <button type="button" class="del" data-del="${i}" title="${esc(t('sched.del'))}">${icon('x')}</button>
-        <input data-f="subject" class="subj" value="${esc(days[sched.day][i])}" placeholder="${esc(t('sched.subjectPh', { day: weekNames()[sched.day] }))}">
+        <input data-f="subject" class="subj" value="${esc(p.subject)}" placeholder="${esc(t('sched.subjectPh', { day: weekNames()[sched.day] }))}">
       </div>`,
     )
     .join('');
@@ -468,27 +467,22 @@ $('schedRows').addEventListener('input', (e) => {
   const row = e.target.closest('.prow');
   if (!row) return;
   const i = Number(row.dataset.i);
-  const f = e.target.dataset.f;
-  if (f === 'subject') sched.draft.days[sched.day][i] = e.target.value;
-  else sched.draft.periods[i][f] = e.target.value;
+  sched.draft.days[sched.day][i][e.target.dataset.f] = e.target.value;
   sched.dirty = true;
 });
 
 $('schedRows').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-del]');
   if (!btn) return;
-  const i = Number(btn.dataset.del);
-  sched.draft.periods.splice(i, 1);
-  sched.draft.days.forEach((d) => d.splice(i, 1));
+  sched.draft.days[sched.day].splice(Number(btn.dataset.del), 1);
   sched.dirty = true;
   renderSchedule();
 });
 
 $('schedAdd').addEventListener('click', () => {
-  const ps = sched.draft.periods;
+  const ps = sched.draft.days[sched.day];
   const last = ps[ps.length - 1];
-  ps.push({ name: t('sched.newName', { n: ps.length + 1 }), start: last ? last.end : '08:00', end: '' });
-  sched.draft.days.forEach((d) => d.push(''));
+  ps.push({ name: t('sched.newName', { n: ps.length + 1 }), start: last ? last.end : '08:00', end: '', subject: '' });
   sched.dirty = true;
   renderSchedule();
 });

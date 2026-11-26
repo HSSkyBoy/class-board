@@ -77,6 +77,7 @@ function publicState() {
   const now = Date.now();
   return {
     className: db.className,
+    lang: db.lang,
     duty: db.duty,
     notices: db.notices.filter((n) => !n.expireAt || n.expireAt > now),
     schedule: db.schedule,
@@ -185,7 +186,7 @@ function readJson(req) {
     req.on('data', (c) => {
       size += c.length;
       if (size > 256 * 1024) {
-        reject(new HttpError(413, '内容太大'));
+        reject(new HttpError(413, 'err.payload'));
         req.destroy();
       } else chunks.push(c);
     });
@@ -193,7 +194,7 @@ function readJson(req) {
       try {
         resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
       } catch {
-        reject(new HttpError(400, 'JSON 格式错误'));
+        reject(new HttpError(400, 'err.json'));
       }
     });
     req.on('error', reject);
@@ -219,11 +220,11 @@ async function api(req, res, url) {
 
   if (m === 'POST' && p === '/api/login') {
     const ip = req.socket.remoteAddress;
-    if (loginBlocked(ip)) throw new HttpError(429, '尝试次数过多，请 1 分钟后再试');
+    if (loginBlocked(ip)) throw new HttpError(429, 'err.tooMany');
     const body = await readJson(req);
     if (!verifyPassword(String(body.password ?? ''), db.auth.passwordHash)) {
       recordLoginFail(ip);
-      throw new HttpError(401, '密码错误');
+      throw new HttpError(401, 'err.password');
     }
     loginFails.delete(ip);
     const token = crypto.randomBytes(24).toString('hex');
@@ -239,21 +240,21 @@ async function api(req, res, url) {
   if (m === 'GET' && p === '/api/events') {
     const key = url.searchParams.get('key');
     if (key) {
-      if (!safeEqual(key, db.screenKey)) throw new HttpError(401, '大屏密钥错误');
+      if (!safeEqual(key, db.screenKey)) throw new HttpError(401, 'err.screenKey');
       return openStream(req, res, 'screen');
     }
-    if (!getSession(req)) throw new HttpError(401, '请先登录');
+    if (!getSession(req)) throw new HttpError(401, 'err.login');
     return openStream(req, res, 'teacher');
   }
 
   // Lets the screen tell "wrong key" apart from "server unreachable".
   if (m === 'GET' && p === '/api/screen-check') {
-    if (!safeEqual(url.searchParams.get('key') ?? '', db.screenKey)) throw new HttpError(401, '大屏密钥错误');
+    if (!safeEqual(url.searchParams.get('key') ?? '', db.screenKey)) throw new HttpError(401, 'err.screenKey');
     return sendJson(res, 200, { ok: true });
   }
 
   const session = getSession(req);
-  if (!session) throw new HttpError(401, '请先登录');
+  if (!session) throw new HttpError(401, 'err.login');
 
   if (m === 'POST' && p === '/api/logout') {
     delete db.auth.sessions[session];
@@ -266,6 +267,7 @@ async function api(req, res, url) {
   if (m === 'PUT' && p === '/api/settings') {
     const body = await readJson(req);
     db.className = str(body.className, 30) || db.className;
+    if (body.lang === 'zh-CN' || body.lang === 'en') db.lang = body.lang;
     if (Array.isArray(body.roster)) {
       db.roster = [...new Set(body.roster.map((n) => str(n, 20)).filter(Boolean))].slice(0, 200);
     }
@@ -274,9 +276,9 @@ async function api(req, res, url) {
 
   if (m === 'POST' && p === '/api/password') {
     const body = await readJson(req);
-    if (!verifyPassword(String(body.current ?? ''), db.auth.passwordHash)) throw new HttpError(400, '当前密码错误');
+    if (!verifyPassword(String(body.current ?? ''), db.auth.passwordHash)) throw new HttpError(400, 'err.curPassword');
     const next = String(body.next ?? '');
-    if (next.length < 6) throw new HttpError(400, '新密码至少 6 位');
+    if (next.length < 6) throw new HttpError(400, 'err.newPassword');
     db.auth.passwordHash = hashPassword(next);
     db.auth.sessions = { [session]: Date.now() + SESSION_TTL }; // log out other devices
     store.save();
@@ -311,7 +313,7 @@ async function api(req, res, url) {
   if (m === 'POST' && p === '/api/notices') {
     const body = await readJson(req);
     const text = str(body.text, 500);
-    if (!text) throw new HttpError(400, '请输入通知内容');
+    if (!text) throw new HttpError(400, 'err.noticeEmpty');
     const days = int(body.days, 0, 365, 3);
     const now = Date.now();
     db.notices.unshift({ id: crypto.randomUUID(), text, createdAt: now, expireAt: days ? now + days * 864e5 : null });
@@ -328,15 +330,15 @@ async function api(req, res, url) {
   if (m === 'POST' && p === '/api/shout') {
     const body = await readJson(req);
     const text = str(body.text, 200);
-    if (!text) throw new HttpError(400, '请输入喊话内容');
+    if (!text) throw new HttpError(400, 'err.shoutEmpty');
     const duration = int(body.duration, 5, 600, 30);
     const rings = int(body.rings, 0, 10, 3);
     const now = Date.now();
     const id = crypto.randomUUID();
     if (body.at != null) {
       const at = Number(body.at);
-      if (!Number.isFinite(at) || at <= now) throw new HttpError(400, '定时时间必须晚于现在');
-      if (at > now + 30 * 864e5) throw new HttpError(400, '最多只能定时 30 天内');
+      if (!Number.isFinite(at) || at <= now) throw new HttpError(400, 'err.shoutPast');
+      if (at > now + 30 * 864e5) throw new HttpError(400, 'err.shoutFar');
       db.shout.scheduled.push({ id, text, duration, rings, at });
       db.shout.scheduled.sort((a, b) => a.at - b.at);
     } else {
@@ -355,7 +357,7 @@ async function api(req, res, url) {
     return changed(res);
   }
 
-  throw new HttpError(404, '找不到接口');
+  throw new HttpError(404, 'err.notFound');
 }
 
 // ---------- static files ----------
@@ -387,7 +389,7 @@ const server = http.createServer(async (req, res) => {
     else sendJson(res, 405, { error: 'method not allowed' });
   } catch (err) {
     if (!(err instanceof HttpError)) console.error(err);
-    if (!res.headersSent) sendJson(res, err.status || 500, { error: err.status ? err.message : '服务器错误' });
+    if (!res.headersSent) sendJson(res, err.status || 500, { error: err.status ? err.message : 'err.server' });
   }
 });
 
@@ -397,12 +399,14 @@ server.listen(PORT, HOST, () => {
     .filter((i) => i && i.family === 'IPv4' && !i.internal)
     .map((i) => i.address);
   const hosts = ips.length ? ips : ['localhost'];
-  console.log('班级看板服务器已启动');
+  console.log('Class Board server started / 班级看板服务器已启动');
   for (const h of hosts) {
-    console.log(`  老师端：http://${h}:${PORT}/`);
-    console.log(`  大屏页：http://${h}:${PORT}/screen?key=${db.screenKey}`);
+    console.log(`  Teacher / 教师端: http://${h}:${PORT}/`);
+    console.log(`  Screen / 大屏页:  http://${h}:${PORT}/screen?key=${db.screenKey}`);
   }
-  if (initialPassword) console.log(`  初始密码：${initialPassword}（登录后请在「设置」里修改）`);
+  if (initialPassword) {
+    console.log(`  Initial password / 初始密码: ${initialPassword}  (change it in Settings / 登录后请在「设置」里修改)`);
+  }
 });
 
 function shutdown() {

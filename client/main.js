@@ -3,6 +3,42 @@ const fs = require('fs');
 const path = require('path');
 const desktop = require('./desktop');
 
+// Tray and dialog text follows the system language; the board itself follows the server's language setting.
+const zh = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('zh');
+const L = zh
+  ? {
+      name: '班级看板',
+      configEmpty: 'serverUrl 和 key 不能为空',
+      configFail: (file, msg) =>
+        `读取配置失败：${file}\n${msg}\n\n请在教师端「设置 → 大屏连接」复制配置填入该文件。`,
+      server: (url) => `服务器：${url}`,
+      collapse: '收起卡片',
+      expand: '展开卡片',
+      adjust: '调整位置和大小',
+      adjustDone: '✔ 完成调整',
+      adjustTitle: '班级看板 · 调整位置和大小',
+      resetPos: '恢复默认位置',
+      reload: '重新加载',
+      autostart: '开机自动启动',
+      quit: '退出班级看板',
+    }
+  : {
+      name: 'Class Board',
+      configEmpty: 'serverUrl and key must not be empty',
+      configFail: (file, msg) =>
+        `Could not read the config: ${file}\n${msg}\n\nCopy the snippet from the teacher page (Settings → Big-screen connection) into that file.`,
+      server: (url) => `Server: ${url}`,
+      collapse: 'Collapse card',
+      expand: 'Expand card',
+      adjust: 'Move / resize card',
+      adjustDone: '✔ Done adjusting',
+      adjustTitle: 'Class Board · move and resize',
+      resetPos: 'Reset position',
+      reload: 'Reload',
+      autostart: 'Start with Windows',
+      quit: 'Quit Class Board',
+    };
+
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -13,16 +49,22 @@ const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 function loadConfig() {
   try {
     const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    if (!cfg.serverUrl || !cfg.key) throw new Error('serverUrl 和 key 不能为空');
+    if (!cfg.serverUrl || !cfg.key) throw new Error(L.configEmpty);
     return { ...cfg, serverUrl: cfg.serverUrl.replace(/\/+$/, '') };
   } catch (err) {
-    dialog.showErrorBox(
-      '班级看板',
-      `读取配置失败：${CONFIG_FILE}\n${err.message}\n\n请在老师端「设置 → 大屏连接」复制配置填入该文件。`,
-    );
+    dialog.showErrorBox(L.name, L.configFail(CONFIG_FILE, err.message));
     app.exit(1);
     return null;
   }
+}
+
+// Small log next to the saved window position, to help diagnose desktop-only problems.
+const logFile = () => path.join(app.getPath('userData'), 'client.log');
+function log(msg) {
+  try {
+    fs.mkdirSync(path.dirname(logFile()), { recursive: true });
+    fs.appendFileSync(logFile(), `${new Date().toISOString()} ${msg}\n`);
+  } catch {}
 }
 
 let config;
@@ -97,19 +139,34 @@ function currentBounds() {
 
 // ---------- board card ----------
 
+let lastPinOk = null;
+
 function placeBoard() {
   if (!boardWin || adjusting) return;
   boardWin.setContentBounds(currentBounds());
-  desktop.pin(boardWin);
+  const ok = desktop.pin(boardWin);
+  if (ok !== lastPinOk) {
+    lastPinOk = ok;
+    log(ok ? 'pinned to the desktop window' : 'desktop window not found, card is only kept at the bottom');
+  }
+}
+
+// Collapse/expand from either the card's button or the tray; the page is told so both stay in sync.
+function setCollapsed(collapsed) {
+  if (adjusting) return;
+  if (prefs.collapsed !== collapsed) {
+    prefs.collapsed = collapsed;
+    savePrefs();
+    placeBoard();
+    refreshTray();
+    log(`collapsed=${collapsed}`);
+  }
+  boardWin?.webContents.send('board-collapsed', collapsed);
 }
 
 ipcMain.handle('board-collapsed-get', () => prefs.collapsed && !adjusting);
-ipcMain.on('board-collapsed-set', (_e, collapsed) => {
-  if (adjusting) return;
-  prefs.collapsed = collapsed;
-  savePrefs();
-  placeBoard();
-});
+ipcMain.on('board-collapsed-set', (_e, collapsed) => setCollapsed(!!collapsed));
+ipcMain.on('log', (_e, msg) => log(`page: ${String(msg).slice(0, 200)}`));
 
 function createBoard() {
   const adjust = adjusting;
@@ -119,7 +176,7 @@ function createBoard() {
     // Normal card: transparent window so the card can have rounded corners and a shadow.
     transparent: !adjust,
     hasShadow: false,
-    title: '班级看板 · 调整位置和大小',
+    title: L.adjustTitle,
     skipTaskbar: !adjust,
     focusable: adjust, // clickable either way, but never steals focus from the PPT
     resizable: adjust,
@@ -247,11 +304,12 @@ function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: `服务器：${config.serverUrl}`, enabled: false },
+      { label: L.server(config.serverUrl), enabled: false },
       { type: 'separator' },
-      { label: adjusting ? '✔ 完成调整' : '调整位置和大小', click: toggleAdjust },
+      { label: prefs.collapsed ? L.expand : L.collapse, enabled: !adjusting, click: () => setCollapsed(!prefs.collapsed) },
+      { label: adjusting ? L.adjustDone : L.adjust, click: toggleAdjust },
       {
-        label: '恢复默认位置',
+        label: L.resetPos,
         enabled: !adjusting,
         click: () => {
           prefs.bounds = defaultBounds();
@@ -260,7 +318,7 @@ function refreshTray() {
         },
       },
       {
-        label: '重新加载',
+        label: L.reload,
         click: () => {
           boardWin?.reload();
           shoutWin?.reload();
@@ -268,7 +326,7 @@ function refreshTray() {
         },
       },
       {
-        label: '开机自动启动',
+        label: L.autostart,
         type: 'checkbox',
         checked: app.getLoginItemSettings(loginItemArgs()).openAtLogin,
         click: (item) => {
@@ -277,7 +335,7 @@ function refreshTray() {
         },
       },
       { type: 'separator' },
-      { label: '退出班级看板', click: () => app.quit() },
+      { label: L.quit, click: () => app.quit() },
     ]),
   );
 }
@@ -286,11 +344,15 @@ app.whenReady().then(() => {
   config = loadConfig();
   if (!config) return;
   loadPrefs();
+  try {
+    if (fs.statSync(logFile()).size > 200_000) fs.unlinkSync(logFile());
+  } catch {}
+  log(`start v${app.getVersion()} electron ${process.versions.electron} windows ${process.getSystemVersion()} server ${config.serverUrl}`);
   createBoard();
   createShout();
   tray = new Tray(trayIcon());
-  tray.setToolTip('班级看板');
-  tray.on('double-click', toggleAdjust);
+  tray.setToolTip(L.name);
+  tray.on('click', () => setCollapsed(!prefs.collapsed)); // single click on the tray icon = collapse / expand
   refreshTray();
   screen.on('display-metrics-changed', placeBoard);
   screen.on('display-added', placeBoard);

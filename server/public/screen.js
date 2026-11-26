@@ -7,15 +7,22 @@ const host = window.boardHost; // provided by the Electron client's preload
 
 const $ = (id) => document.getElementById(id);
 let state = null;
+let connState = null; // true | false | null, so the message can be re-translated
+
+try {
+  const saved = localStorage.getItem('cb-lang');
+  if (I18N[saved]) LANG = saved; // until the server tells us
+} catch {}
 
 document.body.classList.add(`mode-${MODE}`);
 if (ADJUST) document.body.classList.add('adjust');
 if (MODE === 'shout') $('board').hidden = true;
+
+let adjustHint = null;
 if (ADJUST) {
-  const hint = document.createElement('div');
-  hint.className = 'adjust-hint';
-  hint.textContent = '拖动标题栏移动、拖边缘调整大小；调整好后关闭此窗口即可保存';
-  document.body.append(hint);
+  adjustHint = document.createElement('div');
+  adjustHint.className = 'adjust-hint';
+  document.body.append(adjustHint);
 }
 
 // ---------- collapse ----------
@@ -50,6 +57,11 @@ if (MODE !== 'shout' && !ADJUST) {
       collapsed = !!v;
       applyCollapsed();
     });
+    // The tray icon can collapse/expand the card too.
+    host.onCollapsed((v) => {
+      collapsed = v;
+      applyCollapsed();
+    });
   } else {
     try {
       collapsed = !!localStorage.getItem('board-collapsed');
@@ -58,32 +70,47 @@ if (MODE !== 'shout' && !ADJUST) {
   }
 }
 
+// Desktop-client diagnostics: does the mouse reach the card at all?
+if (host && host.log && MODE === 'board') {
+  let n = 0;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (n++ < 12) host.log(`pointerdown on ${e.target.id || e.target.className || e.target.tagName}`);
+    },
+    true,
+  );
+}
+
 // ---------- board ----------
 
 function renderClock() {
   const now = new Date(clock.now());
   const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  $('date').textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEK[weekday(now)]}`;
+  $('date').textContent =
+    LANG === 'en'
+      ? `${weekNames()[weekday(now)]}, ${now.toLocaleString('en-US', { month: 'short' })} ${now.getDate()}`
+      : `${now.getMonth() + 1}月${now.getDate()}日 ${weekNames()[weekday(now)]}`;
   $('clock').textContent = hm;
   $('miniClock').textContent = hm;
 }
 
 function renderDuty() {
   const { text, table } = dutyFor(state.duty, new Date(clock.now()));
-  $('dutyTag').textContent = state.duty.rotation ? TABLE_NAMES[table] : '';
+  $('dutyTag').textContent = state.duty.rotation ? tableName(table) : '';
   const lines = text.split('\n').filter((l) => l.trim());
   $('duty').innerHTML = lines.length
     ? lines
         .map((l) => {
-          const m = /^(.{1,8}?)[：:](.*)$/.exec(l);
+          const m = /^(.{1,16}?)[：:](.*)$/.exec(l);
           if (!m) return `<p class="duty-plain">${esc(l)}</p>`;
-          const names = m[2].split(/[、，,\s]+/).filter(Boolean);
-          return `<div class="duty-row"><span class="duty-tag">${esc(m[1])}</span><div class="names">${names
+          const names = splitNames(m[2]);
+          return `<div class="duty-row"><span class="duty-tag">${esc(m[1].trim())}</span><div class="names">${names
             .map((n) => `<span>${esc(n)}</span>`)
             .join('')}</div></div>`;
         })
         .join('')
-    : '<p class="empty">今日无值日安排</p>';
+    : `<p class="empty">${esc(t('screen.noDuty'))}</p>`;
 }
 
 const activeNotices = () => {
@@ -94,15 +121,15 @@ const activeNotices = () => {
 function renderNotices() {
   const now = clock.now();
   const list = activeNotices();
-  $('noticeCount').textContent = list.length ? `${list.length} 条` : '';
+  $('noticeCount').textContent = list.length ? t('screen.count', { n: list.length }) : '';
   $('notices').innerHTML = list.length
     ? list
         .map(
           (n) =>
-            `<div class="notice">${now - n.createdAt < 3600e3 ? '<b class="new">新</b>' : ''}${esc(n.text)}</div>`,
+            `<div class="notice">${now - n.createdAt < 3600e3 ? `<b class="new">${esc(t('screen.new'))}</b>` : ''}${esc(n.text)}</div>`,
         )
         .join('')
-    : '<p class="empty">暂无通知</p>';
+    : `<p class="empty">${esc(t('screen.noNotice'))}</p>`;
   $('notices').scrollTop = 0;
   scrollPause = 60;
 }
@@ -133,13 +160,17 @@ function todayPeriods() {
 function renderSchedule() {
   const rows = todayPeriods();
   if (!rows.length) {
-    $('sched').innerHTML = '<p class="empty">今天没有课程安排</p>';
+    $('sched').innerHTML = `<p class="empty">${esc(t('screen.noClass'))}</p>`;
     return;
   }
   $('sched').innerHTML = rows
     .map((p) => {
       const tag =
-        p.status === 'now' ? `<em>还剩 ${p.left} 分</em>` : p.status === 'next' ? '<em>下一节</em>' : `<span class="tm">${esc(p.start)}</span>`;
+        p.status === 'now'
+          ? `<em>${esc(t('screen.left', { n: p.left }))}</em>`
+          : p.status === 'next'
+            ? `<em>${esc(t('screen.next'))}</em>`
+            : `<span class="tm">${esc(p.start)}</span>`;
       const bar = p.status === 'now' ? `<i class="bar" style="width:${(p.progress * 100).toFixed(1)}%"></i>` : '';
       return `<li class="${p.status}">${bar}<span class="pn">${esc(p.name)}</span><span class="sub">${esc(p.subject)}</span>${tag}</li>`;
     })
@@ -153,16 +184,17 @@ function renderMini() {
   const cur = rows.find((p) => p.status === 'now');
   const next = rows.find((p) => p.status === 'next');
   const parts = [];
-  if (cur) parts.push(`<b>${esc(cur.subject)}</b> 还剩 ${cur.left} 分`);
-  else if (next) parts.push(`下一节 <b>${esc(next.subject)}</b> ${esc(next.start)}`);
+  if (cur) parts.push(`<b>${esc(cur.subject)}</b> ${esc(t('screen.left', { n: cur.left }))}`);
+  else if (next) parts.push(`${esc(t('screen.next'))} <b>${esc(next.subject)}</b> ${esc(next.start)}`);
   const n = activeNotices().length;
-  if (n) parts.push(`<span class="mini-notice">${n} 条通知</span>`);
-  $('miniInfo').innerHTML = parts.join('<i class="sep"></i>') || '今日课程已结束';
+  if (n) parts.push(`<span class="mini-notice">${esc(t('screen.miniNotices', { n }))}</span>`);
+  $('miniInfo').innerHTML = parts.join('<i class="sep"></i>') || esc(t('screen.done'));
 }
 
 function renderBoard() {
   if (!state || MODE === 'shout') return;
   $('cls').textContent = state.className;
+  renderClock();
   renderDuty();
   renderNotices();
   renderSchedule();
@@ -213,7 +245,7 @@ function updateShout() {
       $('shoutText').textContent = s.text;
       $('shoutText').style.fontSize = fitText(s.text);
     }
-    $('shoutLeft').textContent = Math.max(1, Math.ceil((s.endAt - now) / 1000));
+    $('shoutCd').textContent = t('screen.closeIn', { n: Math.max(1, Math.ceil((s.endAt - now) / 1000)) });
     if (!rung.has(s.id)) {
       rung.add(s.id);
       ring(s.rings);
@@ -253,11 +285,11 @@ function ring(times) {
   if (audio.state === 'suspended') audio.resume().catch(() => {});
   const t0 = audio.currentTime + 0.05;
   for (let i = 0; i < times; i++) {
-    const t = t0 + i * 1.6;
-    tone(880, t, 1.2, 0.45);
-    tone(1760, t, 0.5, 0.12);
-    tone(659, t + 0.5, 1.4, 0.45);
-    tone(1318, t + 0.5, 0.6, 0.12);
+    const at = t0 + i * 1.6;
+    tone(880, at, 1.2, 0.45);
+    tone(1760, at, 0.5, 0.12);
+    tone(659, at + 0.5, 1.4, 0.45);
+    tone(1318, at + 0.5, 0.6, 0.12);
   }
 }
 
@@ -277,30 +309,64 @@ if (MODE !== 'board' && !host) {
   }
 }
 
+// ---------- language ----------
+
+function relabel() {
+  applyI18n();
+  document.title = t('app.name');
+  if (adjustHint) adjustHint.textContent = t('screen.adjust');
+  renderClock();
+  renderConn();
+  renderBoard();
+  updateShout();
+}
+
 // ---------- wiring ----------
 
+let connDetail = null; // 'badKey' | 'unreachable' | null
+
+function renderConn() {
+  const el = $('conn');
+  if (!KEY) {
+    el.className = 'conn bad';
+    el.textContent = t('screen.noKey');
+    return;
+  }
+  el.className = `conn ${connState === false ? 'bad' : connState ? 'ok' : ''}`;
+  el.textContent = connState === false ? t(connDetail ? `screen.${connDetail}` : 'screen.lost') : '';
+}
+
 function setConn(ok) {
-  $('conn').className = `conn ${ok ? 'ok' : 'bad'}`;
-  $('conn').textContent = ok ? '' : '连接中断，正在重连…';
-  if (ok) return;
+  connState = ok;
+  connDetail = null;
+  renderConn();
+  if (ok || !KEY) return;
   fetch(`/api/screen-check?key=${encodeURIComponent(KEY)}`).then(
     (r) => {
-      if (r.status === 401) $('conn').textContent = '大屏密钥错误，请核对 config.json 里的 key';
+      if (r.status === 401) connDetail = 'badKey';
+      renderConn();
     },
-    () => ($('conn').textContent = '连不上服务器，正在重连…'),
+    () => {
+      connDetail = 'unreachable';
+      renderConn();
+    },
   );
 }
 
-if (!KEY) {
-  setConn(false);
-  $('conn').textContent = '缺少大屏密钥（网址需带 ?key=…）';
-} else {
+if (KEY) {
   openStream(
     `/api/events?key=${encodeURIComponent(KEY)}`,
     (s) => {
       state = s;
       clock.sync(s.serverNow);
-      renderClock();
+      if (s.lang && s.lang !== LANG) {
+        try {
+          localStorage.setItem('cb-lang', s.lang);
+        } catch {}
+        LANG = s.lang;
+        relabel();
+        return;
+      }
       renderBoard();
       updateShout();
     },
@@ -324,4 +390,5 @@ setInterval(() => {
   }
   updateShout();
 }, 500);
-renderClock();
+
+relabel();

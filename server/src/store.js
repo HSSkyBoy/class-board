@@ -19,6 +19,7 @@ const DEFAULT_PERIODS = [
 function defaults() {
   return {
     className: '我的班级',
+    lang: 'zh-CN',
     roster: [],
     screenKey: crypto.randomBytes(12).toString('hex'),
     auth: { passwordHash: null, sessions: {} },

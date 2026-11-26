@@ -4,157 +4,155 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f9d63">
-<title>班级看板 · 老师端</title>
+<title>Class Board</title>
 <link rel="stylesheet" href="/teacher.css">
 </head>
 <body>
 
 <div id="login" class="login" hidden>
   <form id="loginForm" class="login-box">
-    <div class="logo">📋</div>
-    <h1>班级看板</h1>
-    <p class="muted">老师端登录</p>
-    <input type="password" id="loginPw" placeholder="请输入密码" autocomplete="current-password" required>
-    <button class="btn primary big">登录</button>
+    <div class="logo"><i class="ico" data-ico="board"></i></div>
+    <h1 data-i18n="app.name"></h1>
+    <p class="muted" data-i18n="login.title"></p>
+    <input type="password" id="loginPw" data-i18n-ph="login.pw" autocomplete="current-password" required>
+    <button class="btn primary big" data-i18n="login.go"></button>
     <p id="loginErr" class="err"></p>
+    <button type="button" id="loginLang" class="linkbtn"></button>
   </form>
 </div>
 
 <div id="app" hidden>
   <header class="top">
-    <div>
-      <div class="muted xs">当前班级</div>
+    <div class="top-main">
       <div class="cls" id="clsName"></div>
-    </div>
-    <div class="top-right">
       <span id="online" class="pill"></span>
-      <button id="logout" class="btn ghost sm">退出</button>
     </div>
+    <button id="logout" class="icon-btn" data-i18n-title="common.logout"><i class="ico" data-ico="logout"></i></button>
   </header>
 
   <main>
-    <!-- 喊话 -->
+    <!-- shout -->
     <section data-tab="shout">
-      <div class="card shout-card">
-        <h2>📢 紧急喊话</h2>
-        <p class="muted sm">立即 = 大屏马上全屏弹出；定时 = 到点由服务器自动弹出</p>
-        <textarea id="shoutText" rows="3" maxlength="200" placeholder="例：全体同学立刻回教室！"></textarea>
+      <div class="card hero">
+        <h2><i class="ico" data-ico="megaphone"></i><span data-i18n="shout.title"></span></h2>
+        <p class="muted sm" data-i18n="shout.hint"></p>
+        <div class="chips" id="shoutPresets"></div>
+        <textarea id="shoutText" rows="3" maxlength="200" data-i18n-ph="shout.ph"></textarea>
         <div class="seg" id="shoutMode">
-          <button type="button" data-v="now" class="on">⚡ 立即喊话</button>
-          <button type="button" data-v="later">⏰ 定时喊话</button>
+          <button type="button" data-v="now"><i class="ico" data-ico="zap"></i><span data-i18n="shout.now"></span></button>
+          <button type="button" data-v="later"><i class="ico" data-ico="clock"></i><span data-i18n="shout.later"></span></button>
         </div>
-        <label class="field" id="shoutAtWrap" hidden>喊话时间<input type="datetime-local" id="shoutAt"></label>
+        <label class="field" id="shoutAtWrap" hidden><span data-i18n="shout.at"></span><input type="datetime-local" id="shoutAt"></label>
         <div class="row2">
-          <label class="field">持续时长
-            <select id="shoutDur">
-              <option value="10">10 秒</option><option value="20">20 秒</option>
-              <option value="30" selected>30 秒</option><option value="60">1 分钟</option>
-              <option value="120">2 分钟</option><option value="300">5 分钟</option>
-            </select>
-          </label>
-          <label class="field">响铃次数
-            <select id="shoutRings">
-              <option value="0">不响铃</option><option value="1">响 1 次</option>
-              <option value="3" selected>响 3 次</option><option value="5">响 5 次</option>
-            </select>
-          </label>
+          <label class="field"><span data-i18n="shout.duration"></span><select id="shoutDur"></select></label>
+          <label class="field"><span data-i18n="shout.rings"></span><select id="shoutRings"></select></label>
         </div>
-        <button id="shoutGo" class="btn danger big">📢 立即喊话</button>
+        <button id="shoutGo" class="btn danger big"><i class="ico" data-ico="megaphone"></i><span id="shoutGoText"></span></button>
         <div id="shoutActive"></div>
+      </div>
+      <div class="card" id="shoutScheduledCard" hidden>
+        <h3 data-i18n="shout.pending"></h3>
         <div id="shoutScheduled"></div>
       </div>
     </section>
 
-    <!-- 值日 -->
+    <!-- duty -->
     <section data-tab="duty" hidden>
       <div class="card">
-        <h2>🧹 值日表</h2>
+        <h2><i class="ico" data-ico="clipboard"></i><span data-i18n="duty.title"></span></h2>
         <label class="check">
           <input type="checkbox" id="dutyRot">
-          <span>启用单双周轮值<br><small class="muted">单周 / 双周排不同的人；某天没填会改用通用表</small></span>
+          <span><b data-i18n="duty.rotation"></b><small class="muted" data-i18n="duty.rotationHint"></small></span>
         </label>
         <div id="dutyRotBox" hidden>
           <div class="seg" id="dutyTable">
-            <button type="button" data-v="common">通用表</button>
-            <button type="button" data-v="odd">单周</button>
-            <button type="button" data-v="even">双周</button>
+            <button type="button" data-v="common"></button>
+            <button type="button" data-v="odd"></button>
+            <button type="button" data-v="even"></button>
           </div>
           <div class="calib">
             <span id="dutyParity"></span>
-            <button type="button" id="dutyCalib" class="btn ghost sm">📌 本周是单周（按此校准）</button>
+            <button type="button" id="dutyCalib" class="btn ghost sm" data-i18n="duty.calibrate"></button>
           </div>
         </div>
-        <p class="muted sm">大屏按今天星期几自动显示</p>
+        <p class="muted sm" data-i18n="duty.auto"></p>
         <div class="days" id="dutyDays"></div>
-        <textarea id="dutyText" rows="6" placeholder="扫地：张三、李四&#10;倒垃圾：王五"></textarea>
+        <textarea id="dutyText" rows="6" data-i18n-ph="duty.ph"></textarea>
         <p class="muted sm" id="dutyEditing"></p>
         <div class="chips" id="dutyRoster"></div>
-        <button id="dutySave" class="btn primary big">保存值日表</button>
+        <button id="dutySave" class="btn primary big" data-i18n="duty.save"></button>
       </div>
     </section>
 
-    <!-- 通知 -->
+    <!-- notices -->
     <section data-tab="notice" hidden>
       <div class="card">
-        <h2>📌 发布通知 / 待办</h2>
-        <textarea id="noticeText" rows="3" maxlength="500" placeholder="例：明天带圆规和量角器"></textarea>
-        <label class="field">显示多久
-          <select id="noticeDays">
-            <option value="1">1 天</option><option value="3" selected>3 天</option>
-            <option value="7">7 天</option><option value="30">30 天</option><option value="0">一直显示</option>
-          </select>
-        </label>
-        <button id="noticeGo" class="btn primary big">发布到大屏</button>
+        <h2><i class="ico" data-ico="bell"></i><span data-i18n="notice.newTitle"></span></h2>
+        <textarea id="noticeText" rows="3" maxlength="500" data-i18n-ph="notice.ph"></textarea>
+        <label class="field"><span data-i18n="notice.keep"></span><select id="noticeDays"></select></label>
+        <button id="noticeGo" class="btn primary big" data-i18n="notice.publish"></button>
       </div>
       <div class="card">
-        <h2>大屏上的通知</h2>
+        <h3 data-i18n="notice.listTitle"></h3>
         <div id="noticeList"></div>
       </div>
     </section>
 
-    <!-- 课表 -->
+    <!-- timetable -->
     <section data-tab="schedule" hidden>
       <div class="card">
-        <h2>📅 课表</h2>
-        <p class="muted sm">节次与时间各天通用；科目留空的节次不在大屏显示</p>
+        <h2><i class="ico" data-ico="calendar"></i><span data-i18n="sched.title"></span></h2>
+        <p class="muted sm" data-i18n="sched.hint"></p>
         <div class="days" id="schedDays"></div>
         <div id="schedRows"></div>
-        <button type="button" id="schedAdd" class="btn ghost">＋ 添加节次</button>
-        <button id="schedSave" class="btn primary big">保存课表</button>
+        <button type="button" id="schedAdd" class="btn ghost"><i class="ico" data-ico="plus"></i><span data-i18n="sched.add"></span></button>
+        <button id="schedSave" class="btn primary big" data-i18n="sched.save"></button>
       </div>
     </section>
 
-    <!-- 设置 -->
+    <!-- settings -->
     <section data-tab="settings" hidden>
       <div class="card">
-        <h2>⚙️ 班级设置</h2>
-        <label class="field">班级名称<input id="setName" maxlength="30"></label>
-        <label class="field">花名册<small class="muted">（一行一个，或用空格、逗号分隔）</small>
+        <h2><i class="ico" data-ico="sliders"></i><span data-i18n="set.title"></span></h2>
+        <label class="field"><span data-i18n="set.className"></span><input id="setName" maxlength="30"></label>
+        <label class="field"><span data-i18n="set.roster"></span>
           <textarea id="setRoster" rows="6"></textarea>
+          <small class="muted" data-i18n="set.rosterHint"></small>
         </label>
-        <button id="setSave" class="btn primary big">保存</button>
+        <button id="setSave" class="btn primary big" data-i18n="common.save"></button>
       </div>
       <div class="card">
-        <h2>🖥️ 大屏连接</h2>
-        <p class="muted sm">大屏客户端的 config.json 填入以下内容；也可用浏览器直接打开大屏页测试</p>
+        <h3 data-i18n="set.lang"></h3>
+        <div class="seg" id="setLang">
+          <button type="button" data-v="zh-CN">简体中文</button>
+          <button type="button" data-v="en">English</button>
+        </div>
+        <p class="muted sm" data-i18n="set.langHint"></p>
+      </div>
+      <div class="card">
+        <h3><i class="ico" data-ico="monitor"></i><span data-i18n="set.screen"></span></h3>
+        <p class="muted sm" data-i18n="set.screenHint"></p>
         <pre id="setScreen" class="code"></pre>
-        <a id="setScreenLink" class="btn ghost" target="_blank">在浏览器打开大屏页</a>
+        <div class="row2">
+          <button type="button" id="setCopy" class="btn ghost"><i class="ico" data-ico="copy"></i><span data-i18n="set.copy"></span></button>
+          <a id="setScreenLink" class="btn ghost" target="_blank" rel="noopener"><i class="ico" data-ico="external"></i><span data-i18n="set.openScreen"></span></a>
+        </div>
       </div>
       <div class="card">
-        <h2>🔑 修改密码</h2>
-        <label class="field">当前密码<input type="password" id="pwCur" autocomplete="current-password"></label>
-        <label class="field">新密码（至少 6 位）<input type="password" id="pwNew" autocomplete="new-password"></label>
-        <button id="pwSave" class="btn ghost">修改密码</button>
+        <h3 data-i18n="set.pwTitle"></h3>
+        <label class="field"><span data-i18n="set.pwCur"></span><input type="password" id="pwCur" autocomplete="current-password"></label>
+        <label class="field"><span data-i18n="set.pwNew"></span><input type="password" id="pwNew" autocomplete="new-password"></label>
+        <button id="pwSave" class="btn ghost" data-i18n="set.pwSave"></button>
       </div>
     </section>
   </main>
 
   <nav class="tabs">
-    <button data-go="shout" class="on"><span>📢</span>喊话</button>
-    <button data-go="duty"><span>🧹</span>值日</button>
-    <button data-go="notice"><span>📌</span>通知</button>
-    <button data-go="schedule"><span>📅</span>课表</button>
-    <button data-go="settings"><span>⚙️</span>设置</button>
+    <button data-go="shout" class="on"><i class="ico" data-ico="megaphone"></i><span data-i18n="tab.shout"></span></button>
+    <button data-go="duty"><i class="ico" data-ico="clipboard"></i><span data-i18n="tab.duty"></span></button>
+    <button data-go="notice"><i class="ico" data-ico="bell"></i><span data-i18n="tab.notice"></span></button>
+    <button data-go="schedule"><i class="ico" data-ico="calendar"></i><span data-i18n="tab.schedule"></span></button>
+    <button data-go="settings"><i class="ico" data-ico="sliders"></i><span data-i18n="tab.settings"></span></button>
   </nav>
 </div>
 

@@ -3,38 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>班级看板</title>
+<title>Class Board</title>
 <link rel="stylesheet" href="/screen.css">
 </head>
 <body>
 <div id="board" class="board">
   <header class="bhead">
-    <div class="title"><span id="cls">班级看板</span><span id="conn" class="conn"></span></div>
+    <div class="title"><span id="cls"></span><span id="conn" class="conn"></span></div>
     <div class="when">
       <span id="date"></span>
       <span id="clock" class="clock"></span>
-      <button id="collapse" class="icon-btn" title="收起" aria-label="收起">
+      <button id="collapse" class="icon-btn" data-i18n-title="screen.collapse">
         <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>
       </button>
     </div>
   </header>
   <div class="cols">
     <section class="panel">
-      <h3><i class="dot dot-green"></i>今日值日 <small id="dutyTag"></small></h3>
+      <h3><i class="dot dot-green"></i><span data-i18n="screen.duty"></span> <small id="dutyTag"></small></h3>
       <div id="duty" class="duty"></div>
     </section>
     <section class="panel">
-      <h3><i class="dot dot-amber"></i>班级通知 <small id="noticeCount"></small></h3>
+      <h3><i class="dot dot-amber"></i><span data-i18n="screen.notices"></span> <small id="noticeCount"></small></h3>
       <div id="notices" class="notices"></div>
     </section>
     <section class="panel">
-      <h3><i class="dot dot-blue"></i>今日课表</h3>
+      <h3><i class="dot dot-blue"></i><span data-i18n="screen.schedule"></span></h3>
       <ol id="sched" class="sched"></ol>
     </section>
   </div>
 </div>
 
-<div id="mini" class="mini" hidden title="点击展开">
+<div id="mini" class="mini" hidden data-i18n-title="screen.expand">
   <span id="miniCls" class="mini-cls"></span>
   <span id="miniClock" class="mini-clock"></span>
   <span id="miniInfo" class="mini-info"></span>
@@ -43,15 +43,17 @@
 
 <div id="shout" class="shout" hidden>
   <div class="shout-card">
-    <div class="mega">📢</div>
-    <div class="label">紧 急 喊 话</div>
+    <div class="mega">
+      <svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </div>
+    <div class="label" data-i18n="screen.shout"></div>
     <div id="shoutText" class="stext"></div>
-    <div class="cd"><b id="shoutLeft"></b> 秒后自动关闭</div>
-    <button id="shoutClose" class="close">关闭</button>
+    <div id="shoutCd" class="cd"></div>
+    <button id="shoutClose" class="close" data-i18n="screen.close"></button>
   </div>
 </div>
 
-<div id="soundHint" class="sound-hint" hidden>🔔 点击页面任意处，启用喊话提示音</div>
+<div id="soundHint" class="sound-hint" hidden data-i18n="screen.sound"></div>
 
 <script src="/shared.js"></script>
 <script src="/screen.js"></script>

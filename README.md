@@ -1,59 +1,153 @@
-# 班级看板 class-board
+# Class Board · 班级看板
 
-教室大屏上的班級動態桌布：老師用手機發布，大屏即時同步。
+[English](#english) · [简体中文](#简体中文) · <https://github.com/HSSkyBoy/class-board>
 
-- **緊急喊話**：可以立即或定時發送，設定持續秒數和響鈴次數，也能撤銷；大屏會全螢幕置頂彈窗並響鈴
-- **值日表**：週一到週日，支援單雙週輪值，可從花名冊點名插入
-- **班級通知／待辦**：到期後自動下屏
-- **課表**：自動標示目前與下一節課
-- **大屏在線狀態**
+---
 
-## 結構
+## English
+
+A classroom dashboard for the big screen. Teachers post from their phones, the screen updates in real time.
+
+- **Emergency shout** – full-screen pop-up with a bell, sent now or scheduled. Duration, bell count and cancel are all adjustable. Scheduled shouts run on the server, so they fire even if the screen was off when you set them.
+- **Duty rota** – Monday to Sunday, optional odd/even-week rotation, names picked from the class roster.
+- **Notices / to-dos** – expire automatically after 1–30 days, or stay until removed.
+- **Timetable** – highlights the current and next period, with a progress bar.
+- **Desktop card** – a small, movable card pinned to the Windows desktop. Collapses into a one-line bar; the school wallpaper and icons stay untouched.
+- **Simplified Chinese / English** – a server-wide setting that switches the teacher page, the screen and the desktop client together.
+
+### How it works
 
 ```
-server/   Node 伺服器（零依賴）：API + SSE 即時推播 + 老師端/大屏網頁
-client/   Electron 大屏客戶端：把看板嵌到 Windows 桌面圖示後面，喊話時置頂彈窗
+ teacher's phone ──HTTP──►  server  ◄──SSE──  desktop client (Electron, Windows)
+  (web page)              Node.js, one JSON file   card on the desktop + full-screen shout
 ```
 
-## 伺服器
+The server has **no npm dependencies** (Node 18+). Real-time updates use Server-Sent Events over plain HTTP, so they work on school networks that block WebSockets. The desktop client only makes outgoing connections, so the classroom PC needs no open ports.
 
-```powershell
-cd server
-npm start                 # 預設 0.0.0.0:8080
+```
+server/   Node server: API, SSE push, teacher page and big-screen page (server/public)
+client/   Electron client: desktop card, shout overlay, tray menu
 ```
 
-- 首次啟動會在終端印出**初始密碼**和**大屏密鑰**，資料存在 `server/data/db.json`
-- 環境變數：`PORT`、`HOST`、`DATA_FILE`、`RESET_PASSWORD=新密碼`（忘記密碼時用）
-- 手機開 `http://伺服器IP:8080/` 就是老師端
-
-### Linux 開機自啟（systemd）
+### Run the server
 
 ```bash
-cd server
+git clone https://github.com/HSSkyBoy/class-board.git
+cd class-board/server
+npm start            # listens on 0.0.0.0:8080
+```
+
+On first start the terminal prints an **initial password** and the **screen key**. Open `http://<server-ip>:8080/` on a phone and sign in; change the password under *Settings*. Data is kept in `server/data/db.json`.
+
+| Environment variable | Meaning |
+|---|---|
+| `PORT`, `HOST` | listen address (default `8080`, `0.0.0.0`) |
+| `DATA_FILE` | path of the JSON data file |
+| `RESET_PASSWORD` | set a new password at startup (use it if you forget the old one) |
+
+**Start on boot (Linux, systemd):**
+
+```bash
+cd class-board/server
 sudo NODE_BIN="$(command -v node)" bash deploy/install-systemd.sh
 ```
 
-腳本會以 server 資料夾的擁有者身份執行服務，崩潰後 3 秒自動重啟。上傳新版本後執行 `sudo systemctl restart class-board`；日誌用 `journalctl -u class-board -f` 查看。
+Update later with `cd class-board && git pull && sudo systemctl restart class-board`. Logs: `journalctl -u class-board -f`.
 
-## 大屏客戶端（Windows 10/11）
+### Run the desktop client (Windows 10/11)
 
 ```powershell
 cd client
 npm install
-copy config.example.json config.json   # 填入老師端「設置 → 大屏連接」裡的內容
+copy config.example.json config.json    # then paste the snippet from Settings → Big-screen connection
 npm start
 ```
 
-- 看板是桌面上的一張卡片（預設放在右側），學校的桌布和桌面圖示不受影響，按 Win+D 也不會被收起
-- 系統匣：「調整位置和大小」（或雙擊圖示）會讓卡片變成一般視窗，拖好後關閉視窗即可儲存；另有恢復預設位置、重新載入、開機自動啟動、退出
-- 嵌入桌面失敗時，會改成置底的視窗
+To build a folder you can copy to the classroom PC:
 
-### 打包成 exe
+```powershell
+npm run pack        # → dist/ClassBoard-win32-x64/ ; put config.json next to ClassBoard.exe
+```
+
+Tray icon: **click** = collapse / expand the card; right-click = move/resize, reset position, reload, start with Windows, quit. In *move/resize* mode the card becomes a normal window; close it to save the position. The menu follows the system language.
+
+### Security notes
+
+- The server speaks plain HTTP. On an untrusted network, passwords travel unencrypted – put it behind HTTPS (for example a reverse proxy) if that matters.
+- Five wrong passwords lock that IP out for a minute.
+- The screen key lets a device read the board; treat it like a password. `server/data/` and `client/config.json` are git-ignored – never commit them (they contain the roster and the key).
+
+---
+
+## 简体中文
+
+教室大屏上的班级看板：教师用手机发布，大屏实时同步。
+
+- **紧急喊话**：全屏弹窗加响铃，可立即或定时发送，持续时长、响铃次数可调，也能撤销。定时由服务器执行，大屏关机时设置的也不会漏。
+- **值日表**：周一到周日，支持单双周轮值，名字可从花名册点选。
+- **班级通知 / 待办**：1–30 天后自动下屏，也可以一直显示。
+- **课表**：标出当前和下一节课，带进度条。
+- **桌面卡片**：一张可移动的小卡片，固定在 Windows 桌面上，可折叠成一条；学校的桌布和桌面图标不受影响。
+- **简体中文 / English**：服务器统一设置，教师端、大屏和桌面客户端一起切换。
+
+### 工作方式
+
+```
+ 教师手机 ──HTTP──►  服务器  ◄──SSE──  桌面客户端（Electron，Windows）
+ （网页）           Node.js，单个 JSON 文件    桌面卡片 + 全屏喊话
+```
+
+服务器**不依赖任何 npm 包**（Node 18+）。实时推送用 SSE（普通 HTTP），学校网络封 WebSocket 也不受影响；桌面客户端只主动往外连，教室电脑不需要开放任何端口。
+
+```
+server/   Node 服务器：接口、SSE 推送、教师端页面和大屏页面（server/public）
+client/   Electron 客户端：桌面卡片、喊话弹窗、托盘菜单
+```
+
+### 运行服务器
+
+```bash
+git clone https://github.com/HSSkyBoy/class-board.git
+cd class-board/server
+npm start            # 监听 0.0.0.0:8080
+```
+
+首次启动会在终端打印**初始密码**和**大屏密钥**。用手机打开 `http://服务器IP:8080/` 登录，并在「设置」里修改密码。数据保存在 `server/data/db.json`。
+
+| 环境变量 | 说明 |
+|---|---|
+| `PORT`、`HOST` | 监听地址（默认 `8080`、`0.0.0.0`） |
+| `DATA_FILE` | 数据文件路径 |
+| `RESET_PASSWORD` | 启动时设置新密码（忘记密码时用） |
+
+**开机自启（Linux，systemd）：**
+
+```bash
+cd class-board/server
+sudo NODE_BIN="$(command -v node)" bash deploy/install-systemd.sh
+```
+
+之后更新：`cd class-board && git pull && sudo systemctl restart class-board`。查看日志：`journalctl -u class-board -f`。
+
+### 运行桌面客户端（Windows 10/11）
 
 ```powershell
 cd client
-npm run pack     # 輸出 dist/ClassBoard-win32-x64/
+npm install
+copy config.example.json config.json    # 把「设置 → 大屏连接」里的内容填进去
+npm start
 ```
 
-把 `config.json` 放在 `ClassBoard.exe` 旁邊，然後複製整個資料夾到教室電腦即可。第一次執行後，在系統匣勾選「開機自動啟動」。
-- 只想先看效果的話，用瀏覽器打開 `http://伺服器IP:8080/screen?key=…` 也可以（瀏覽器需要先點一下頁面才會響鈴）
+打包成可以复制到教室电脑的文件夹：
+
+```powershell
+npm run pack        # → dist/ClassBoard-win32-x64/ ；把 config.json 放在 ClassBoard.exe 旁边
+```
+
+系统托盘图标：**单击**＝收起 / 展开卡片；右键菜单有调整位置和大小、恢复默认位置、重新加载、开机自动启动、退出。「调整位置和大小」时卡片变成普通窗口，拖好后关闭窗口即可保存位置。菜单语言跟随系统。
+
+### 安全说明
+
+- 服务器使用明文 HTTP，在不可信的网络里密码是明文传输的；需要的话请放在 HTTPS（例如反向代理）后面。
+- 密码连续输错 5 次，该 IP 锁定 1 分钟。
+- 大屏密钥相当于看板的读取密码，请妥善保管。`server/data/` 和 `client/config.json` 已被 git 忽略，**不要提交**（里面有花名册和密钥）。

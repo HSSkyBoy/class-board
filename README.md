@@ -26,6 +26,15 @@ npm start                 # 預設 0.0.0.0:8080
 - 環境變數：`PORT`、`HOST`、`DATA_FILE`、`RESET_PASSWORD=新密碼`（忘記密碼時用）
 - 手機開 `http://伺服器IP:8080/` 就是老師端
 
+### Linux 開機自啟（systemd）
+
+```bash
+cd server
+sudo NODE_BIN="$(command -v node)" bash deploy/install-systemd.sh
+```
+
+腳本會以 server 資料夾的擁有者身份執行服務，崩潰後 3 秒自動重啟。上傳新版本後執行 `sudo systemctl restart class-board`；日誌用 `journalctl -u class-board -f` 查看。
+
 ## 大屏客戶端（Windows 10/11）
 
 ```powershell
